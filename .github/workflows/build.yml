@@ -1,0 +1,61 @@
+name: Build Naskah2Video.exe
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Pasang dependensi
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Cek ffmpeg bawaan
+        run: python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
+
+      - name: Bangun .exe
+        run: >
+          pyinstaller --noconfirm --onefile --windowed
+          --name Naskah2Video
+          --icon app/icon.ico
+          --add-data "web;web"
+          --collect-all imageio_ffmpeg
+          --collect-all edge_tts
+          --collect-data certifi
+          --paths app
+          app/main.py
+
+      - name: Tes cepat .exe bisa dibuka
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\Naskah2Video.exe" -ArgumentList "--nogui" -PassThru
+          Start-Sleep -Seconds 15
+          if ($p.HasExited) { Write-Error "Aplikasi langsung tertutup"; exit 1 }
+          Stop-Process -Id $p.Id -Force
+          Write-Host "OK, aplikasi berjalan"
+
+      - name: Unggah hasil build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Naskah2Video-windows
+          path: dist/Naskah2Video.exe
+
+      - name: Rilis (kalau push tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Naskah2Video.exe
